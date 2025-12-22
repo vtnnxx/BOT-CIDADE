@@ -9,13 +9,19 @@ const {
     ContainerBuilder,
     TextDisplayBuilder,
     SeparatorBuilder,
-    SeparatorSpacingSize
+    SeparatorSpacingSize,
+    ModalBuilder,
+    TextInputBuilder,
+    TextInputStyle
 } = require("discord.js");
 
 const client = require('../index');
 
+const WhitelistLog = require("../models/whitelistLog");
+
 // CONFIGURAÇÕES IMPORTANTES (ajuste os IDs conforme seu servidor)
 const CATEGORY_ID = "1448733931959746768";
+const LOGS_CODIGUIN_CHANNEL_ID = "1450521750894018610";
 const LOGS_CHANNEL_ID = "1448734146510983313";
 const ROLE_PADRAO_ID = "1445112396497817620";
 const ROLE_ANALISE_ID = "1445112396816322713";
@@ -39,9 +45,21 @@ client.on("interactionCreate", async (interaction) => {
     if (!interaction.isButton()) return;
     if (interaction.customId !== "start_whitelist") return;
 
+    const usedCodiguin = await Codiguin.findOne({
+        userId: interaction.user.id,
+        used: true
+    });
+
+    if (usedCodiguin) {
+        return interaction.reply({
+            content: "🎟️ Você já entrou utilizando **codiguin**, não é necessário fazer allowlist.",
+            ephemeral: true
+        });
+    }
+
     // Criar canal privado
     const channel = await interaction.guild.channels.create({
-        name: `whitelist-${interaction.user.username}`,
+        name: `allowlist-${interaction.user.username}`,
         type: ChannelType.GuildText,
         parent: CATEGORY_ID,
         permissionOverwrites: [
@@ -77,8 +95,27 @@ client.on("interactionCreate", async (interaction) => {
         ]
     });
 
+    await WhitelistLog.create({
+        guildId: interaction.guild.id,
+        channelId: channel.id,
+
+        userId: interaction.user.id,
+        userTag: interaction.user.tag,
+
+        answers: [],
+
+        actions: [
+            {
+                type: "CREATE",
+                details: "Allowlist iniciada"
+            }
+        ]
+    });
+
+
+
     await interaction.reply({
-        content: `<:alertar:1448437056668831965> Sua sala de whitelist foi criada: ${channel}`,
+        content: `<:alertar:1448437056668831965> Sua sala de allowlist foi criada: ${channel}`,
         ephemeral: true
     });
 
@@ -88,7 +125,7 @@ client.on("interactionCreate", async (interaction) => {
 // SISTEMA DE PERGUNTAS USANDO CONTAINERS V2
 async function startWhitelist(user, channel, client) {
 
-    let answers = {};
+    let answers = [];
     let index = 0;
     let containerMsg;
 
@@ -102,7 +139,7 @@ async function startWhitelist(user, channel, client) {
         const container = new ContainerBuilder()
             .addTextDisplayComponents(
                 new TextDisplayBuilder()
-                    .setContent(`<:prancheta:1448437219131002973> **Whitelist – Pergunta ${index + 1}**`)
+                    .setContent(`<:prancheta:1448437219131002973> **Allowlist – Pergunta ${index + 1}**`)
             )
             .addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small))
             .addTextDisplayComponents(
@@ -142,27 +179,26 @@ async function startWhitelist(user, channel, client) {
 
         collector.on("collect", msg => {
 
-            // Salva resposta
-            answers[`pergunta_${index + 1}`] = msg.content;
+            answers.push({
+                question: questions[index],
+                answer: msg.content
+            });
 
-            // Se for a última pergunta, bloquear escrita do usuário
             if (index + 1 === questions.length) {
                 channel.permissionOverwrites.edit(user.id, {
                     SendMessages: false
                 }).catch(() => { });
             }
 
-            // EXCLUI A MENSAGEM DO USUÁRIO
             msg.delete().catch(() => { });
 
-            // Próxima pergunta
             index++;
             sendQuestion();
         });
 
         collector.on("end", collected => {
             if (collected.size === 0) {
-                channel.send("<:relogio:1448437228039573576> Tempo esgotado! Reinicie a whitelist.");
+                channel.send("<:relogio:1448437228039573576> Tempo esgotado! Reinicie a allowlist.");
             }
         });
     }
@@ -180,12 +216,12 @@ async function startWhitelist(user, channel, client) {
         const container = new ContainerBuilder()
             .addTextDisplayComponents(
                 new TextDisplayBuilder()
-                    .setContent("<:foguete:1448437148612034602> **Finalizar Whitelist**")
+                    .setContent("<:foguete:1448437148612034602> **Finalizar Allowlist**")
             )
             .addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Large))
             .addTextDisplayComponents(
                 new TextDisplayBuilder()
-                    .setContent("Deseja enviar sua whitelist para análise da staff?")
+                    .setContent("Deseja enviar sua allowlist para análise da staff?")
             );
 
         await containerMsg.edit({
@@ -203,13 +239,27 @@ async function startWhitelist(user, channel, client) {
         collector.on("collect", async i => {
             if (i.customId !== "send_whitelist_review") return;
 
+            await WhitelistLog.updateOne(
+                { channelId: channel.id },
+                {
+                    $push: {
+                        answers: { $each: answers }, // 👈 uma embaixo da outra
+                        actions: {
+                            type: "SEND_REVIEW",
+                            details: "Allowlist enviada para análise"
+                        }
+                    }
+                }
+            );
+
+
             const member = await i.guild.members.fetch(user.id);
 
             await member.roles.remove(ROLE_PADRAO_ID);
             await member.roles.add(ROLE_ANALISE_ID);
 
             await i.reply({
-                content: "<:enviar:1448437136411066523> Sua whitelist foi enviada para análise! Esse canal será deletado em 10 segundos.",
+                content: "<:enviar:1448437136411066523> Sua allowlist foi enviada para análise! Esse canal será deletado em 10 segundos.",
                 ephemeral: true
             });
 
@@ -234,10 +284,10 @@ async function sendToLogs(member, answers, client, userChannel) {
     const blocks = [];
     let count = 1;
 
-    for (const key of Object.keys(answers)) {
+    for (const item of answers) {
         blocks.push({
-            question: `**Pergunta ${count}:**`,
-            answer: `\`\`\`${answers[key]}\`\`\``
+            question: `**Pergunta ${count}:** ${item.question}`,
+            answer: `\`\`\`${item.answer}\`\`\``
         });
         count++;
     }
@@ -246,7 +296,7 @@ async function sendToLogs(member, answers, client, userChannel) {
     const container = new ContainerBuilder()
         .addTextDisplayComponents(
             new TextDisplayBuilder()
-                .setContent(`<:perfil:1448437202064244746> **Whitelist de ${member.user}**`)
+                .setContent(`<:perfil:1448437202064244746> **Allowlist de ${member.user}**`)
         )
         .addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Large));
 
@@ -316,7 +366,7 @@ client.on("interactionCreate", async (interaction) => {
         const resultadosAproved = await interaction.guild.channels.fetch(RESULTADOS_APROVADO);
 
         await resultadosAproved.send({
-            content: `<:check:1448437105595388076> <@${userId}>, sua **ALLOWLIST foi APROVADA** em nosso servidor! Seja bem-vindo, agora aguarde para realizar a sua **ENTREVISTA**!`
+            content: `<:check:1448437105595388076> <@${userId}>, sua **ALLOWLIST foi APROVADA** em nosso servidor! Seja bem-vindo! Agora aguarde para realizar a sua **ENTREVISTA**!`
         });
 
         // APAGAR A LOG
@@ -324,12 +374,27 @@ client.on("interactionCreate", async (interaction) => {
             interaction.message.delete().catch(() => { });
         }, 3000);
 
+        await WhitelistLog.updateOne(
+            { userId },
+            {
+                $push: {
+                    actions: {
+                        type: "APPROVE",
+                        staffId: interaction.user.id,
+                        staffTag: interaction.user.tag,
+                        details: "Whitelist aprovada"
+                    }
+                }
+            }
+        );
+
+
         // ENVIAR DM ✔️
         if (member) {
             const container = new ContainerBuilder()
                 .addTextDisplayComponents(
                     new TextDisplayBuilder()
-                        .setContent("<:check:1448437105595388076> Sua whitelist foi **APROVADA**! Seja bem-vindo, agora aguarde para realizar a sua **ENTREVISTA**!")
+                        .setContent("<:check:1448437105595388076> Sua allowlist foi **APROVADA**! Seja bem-vindo, agora aguarde para realizar a sua **ENTREVISTA**!")
                 )
                 .addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Large))
                 .addActionRowComponents(
@@ -337,7 +402,7 @@ client.on("interactionCreate", async (interaction) => {
                         .addComponents(
                             new ButtonBuilder()
                                 .setStyle(ButtonStyle.Link)
-                                .setLabel('Ver resultados da Whitelist')
+                                .setLabel('Ver Resultados da Allowlist')
                                 .setEmoji('<:mascara:1448437184297177108>')
                                 .setURL('https://discord.com/channels/1445112396497817613/1445112397336416403'),
                         ),
@@ -376,12 +441,26 @@ client.on("interactionCreate", async (interaction) => {
             interaction.message.delete().catch(() => { });
         }, 3000);
 
+        await WhitelistLog.updateOne(
+            { userId },
+            {
+                $push: {
+                    actions: {
+                        type: "REJECT",
+                        staffId: interaction.user.id,
+                        staffTag: interaction.user.tag,
+                        details: "Allowlist reprovada"
+                    }
+                }
+            }
+        );
+
         // ENVIAR DM ✔️
         if (member) {
             const container = new ContainerBuilder()
                 .addTextDisplayComponents(
                     new TextDisplayBuilder()
-                        .setContent("<:rem:1448437230694699210> Sua whitelist foi **REPROVADA**. Você pode tentar novamente quando quiser.")
+                        .setContent("<:rem:1448437230694699210> Sua allowlist foi **REPROVADA**. Você pode tentar novamente quando quiser.")
                 )
                 .addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Large))
                 .addActionRowComponents(
@@ -389,7 +468,7 @@ client.on("interactionCreate", async (interaction) => {
                         .addComponents(
                             new ButtonBuilder()
                                 .setStyle(ButtonStyle.Link)
-                                .setLabel('Ver resultados da Whitelist')
+                                .setLabel('Ver Resultados da Allowlist')
                                 .setEmoji('<:mascara:1448437184297177108>')
                                 .setURL('https://discord.com/channels/1445112396497817613/1445112397336416404'),
                         ),
@@ -402,7 +481,7 @@ client.on("interactionCreate", async (interaction) => {
         }
 
         return interaction.reply({
-            content: `<:rem:1448437230694699210> Reprovado!\n<@${userId}> recebeu a mensagem na DM, e agora poderá refazer a whitelist.`,
+            content: `<:rem:1448437230694699210> Reprovado!\n<@${userId}> recebeu a mensagem na DM, e agora poderá refazer a allowlist.`,
             ephemeral: true
         });
     }
