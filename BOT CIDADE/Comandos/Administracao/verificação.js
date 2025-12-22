@@ -11,6 +11,8 @@ const {
     ButtonStyle
 } = require("discord.js");
 
+const VerificationLog = require("../../models/verificacaoLog");
+
 const CAPTCHA_IMAGES = [
     { url: 'https://i.imgur.com/E0exeOB.png', correctOption: 'A' },
     { url: 'https://i.imgur.com/bjYl2Qo.png', correctOption: 'B' },
@@ -63,7 +65,6 @@ module.exports = {
         // CONTAINER PRINCIPAL
         // --------------------------------------------------
         const container = new ContainerBuilder()
-            .setAccentColor(0x393a41)
             .addTextDisplayComponents(
                 new TextDisplayBuilder()
                     .setContent(`## <:pesquisa:1448437204807581878> Sistema de Verificação - ${interaction.guild.name}`)
@@ -125,6 +126,19 @@ module.exports = {
             });
         }
 
+        await VerificationLog.create({
+            guildId: interaction.guild.id,
+            channelId: chat.id,
+
+            actions: [
+                {
+                    type: "PANEL",
+                    details: "Painel de verificação enviado/atualizado"
+                }
+            ]
+        });
+
+
         // --------------------------------------------------
         // INTERAÇÕES (CAPTCHA)
         // --------------------------------------------------
@@ -133,6 +147,29 @@ module.exports = {
 
             // BOTÃO INICIAR
             if (i.isButton() && i.customId === 'start-verification') {
+
+                await VerificationLog.findOneAndUpdate(
+                    {
+                        guildId: i.guild.id,
+                        userId: i.user.id
+                    },
+                    {
+                        $setOnInsert: {
+                            guildId: i.guild.id,
+                            userId: i.user.id,
+                            userTag: i.user.tag,
+                            channelId: i.channel.id
+                        },
+                        $push: {
+                            actions: {
+                                type: "START",
+                                details: "Usuário iniciou a verificação"
+                            }
+                        }
+                    },
+                    { upsert: true }
+                );
+
 
                 const captcha = CAPTCHA_IMAGES[Math.floor(Math.random() * CAPTCHA_IMAGES.length)];
 
@@ -148,7 +185,6 @@ module.exports = {
                 );
 
                 const captchaContainer = new ContainerBuilder()
-                    .setAccentColor(0x2c2d30)
                     .addTextDisplayComponents(
                         new TextDisplayBuilder()
                             .setContent(`**Olá ${i.user}, complete o CAPTCHA abaixo:**`)
@@ -190,17 +226,62 @@ module.exports = {
                         );
 
                     if (menu.values[0] === captcha.correctOption) {
+
+                        await VerificationLog.updateOne(
+                            { userId: menu.user.id, guildId: menu.guild.id },
+                            {
+                                $push: {
+                                    actions: {
+                                        type: "SUCCESS",
+                                        details: "Captcha resolvido com sucesso",
+                                        selectedOption: menu.values[0],
+                                        correctOption: captcha.correctOption
+                                    }
+                                }
+                            }
+                        );
+
                         await menu.update({ components: [success] });
                         const member = await menu.guild.members.fetch(menu.user.id);
                         await member.roles.add(cargo.id);
                         collector.stop('correct');
                     } else {
+
+                        await VerificationLog.updateOne(
+                            { userId: menu.user.id, guildId: menu.guild.id },
+                            {
+                                $push: {
+                                    actions: {
+                                        type: "FAIL",
+                                        details: "Captcha incorreto",
+                                        selectedOption: menu.values[0],
+                                        correctOption: captcha.correctOption
+                                    }
+                                }
+                            }
+                        );
+
                         await menu.update({ components: [fail] });
                     }
                 });
 
                 collector.on('end', async (_, reason) => {
                     if (reason !== 'correct') {
+
+                        if (reason !== 'correct') {
+                            await VerificationLog.updateOne(
+                                { userId: i.user.id, guildId: i.guild.id },
+                                {
+                                    $push: {
+                                        actions: {
+                                            type: "TIMEOUT",
+                                            details: "Tempo esgotado na verificação"
+                                        }
+                                    }
+                                }
+                            );
+                        }
+
                         const timeout = new ContainerBuilder()
                             .setAccentColor(0xD43737)
                             .addTextDisplayComponents(
