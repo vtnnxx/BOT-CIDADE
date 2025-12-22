@@ -21,6 +21,8 @@ const { google } = require('googleapis');
 const fs = require('fs');
 const path = require('path');
 
+const TicketLog = require("../models/ticketLog");
+
 Client.on("interactionCreate", async interaction => {
     const { ModalBuilder, TextInputBuilder, TextInputStyle, ActionRowBuilder } = require('discord.js');
 
@@ -84,6 +86,29 @@ Client.on("interactionCreate", async interaction => {
         });
 
         ticketChannel.setTopic(interaction.user.id);
+
+        await TicketLog.create({
+            guildId: interaction.guild.id,
+            channelId: ticketChannel.id,
+            ticketName: ticketChannel.name,
+
+            ownerId: interaction.user.id,
+            ownerTag: interaction.user.tag,
+
+            category: selectedCategory,
+            reason: ticketReason,
+
+            actions: [
+                {
+                    type: "CREATE",
+                    targetUserId: interaction.user.id,
+                    targetUserTag: interaction.user.tag,
+                    details: "Ticket criado"
+                }
+            ]
+        });
+
+
 
         const row = new Discord.ActionRowBuilder().addComponents(
             new Discord.ButtonBuilder().setStyle(Discord.ButtonStyle.Danger).setCustomId('Close').setLabel('Fechar Ticket').setEmoji('<:cadeado:1448437083168575639>'),
@@ -162,6 +187,22 @@ Client.on("interactionCreate", async interaction => {
 
         const logChannel = interaction.guild.channels.cache.get('1445112400406642935');
 
+        await TicketLog.updateOne(
+            { channelId: interaction.channel.id },
+            {
+                $push: {
+                    actions: {
+                        type: "CLOSE",
+                        staffId: interaction.user.id,
+                        staffTag: interaction.user.tag,
+                        details: "Ticket fechado"
+                    }
+                }
+            }
+        );
+
+
+
         // envia primeiro
         const logMessage = await logChannel.send({
             files: [attachment]
@@ -194,6 +235,21 @@ Client.on("interactionCreate", async interaction => {
     }
 
     if (interaction.customId === 'Open') {
+        await TicketLog.updateOne(
+            { channelId: interaction.channel.id },
+            {
+                $push: {
+                    actions: {
+                        type: "REOPEN",
+                        staffId: interaction.user.id,
+                        staffTag: interaction.user.tag,
+                        details: "Ticket reaberto"
+                    }
+                }
+            }
+        );
+
+
         if (!interaction.member.permissions.has(Discord.PermissionFlagsBits.ManageChannels)) {
             interaction.reply({ content: `Você não possui permissão para utilizar este comando.`, ephemeral: true });
             return;
@@ -208,6 +264,7 @@ Client.on("interactionCreate", async interaction => {
             await interaction.channel.permissionOverwrites.edit(interaction.channel.topic, { 'ViewChannel': true });
             return interaction.reply({ components: [reopenContainer], flags: Discord.MessageFlags.IsComponentsV2, ephemeral: true });
         }
+
     }
 
     // if (interaction.customId === 'Delete') {
@@ -339,6 +396,24 @@ Client.on("interactionCreate", async interaction => {
                     .addActionRowComponents(botao_dmadd);
 
                 user.send({ components: [dmAddedContainer], flags: Discord.MessageFlags.IsComponentsV2 })
+
+                await TicketLog.updateOne(
+                    { channelId: interaction.channel.id },
+                    {
+                        $push: {
+                            actions: {
+                                type: "ADD_USER",
+                                staffId: interaction.user.id,
+                                staffTag: interaction.user.tag,
+                                targetUserId: user.id,
+                                targetUserTag: user.user.tag,
+                                details: "Usuário adicionado ao ticket"
+                            }
+                        }
+                    }
+                );
+
+
                 collector.stop();
             });
         } else if (option === "remove_user") {
@@ -376,6 +451,24 @@ Client.on("interactionCreate", async interaction => {
                     );
 
                 user.send({ components: [dmRemovedContainer], flags: Discord.MessageFlags.IsComponentsV2 })
+
+                await TicketLog.updateOne(
+                    { channelId: interaction.channel.id },
+                    {
+                        $push: {
+                            actions: {
+                                type: "REMOVE_USER",
+                                staffId: interaction.user.id,
+                                staffTag: interaction.user.tag,
+                                targetUserId: user.id,
+                                targetUserTag: user.user.tag,
+                                details: "Usuário removido do ticket"
+                            }
+                        }
+                    }
+                );
+
+
                 collector.stop();
             });
 
@@ -461,6 +554,22 @@ Client.on("interactionCreate", async interaction => {
                 console.error('Erro ao reinvindicar ticket:', err);
                 await interaction.reply({ content: 'Erro ao reivindicar o ticket. Verifique os logs.', ephemeral: true });
             }
+
+            await TicketLog.updateOne(
+                { channelId: interaction.channel.id },
+                {
+                    $push: {
+                        actions: {
+                            type: "RECLAIM",
+                            staffId: interaction.user.id,
+                            staffTag: interaction.user.tag,
+                            details: "Ticket reinvindicado"
+                        }
+                    }
+                }
+            );
+
+
         }
     }
 });
