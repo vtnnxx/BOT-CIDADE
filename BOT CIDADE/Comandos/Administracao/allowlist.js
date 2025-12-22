@@ -13,13 +13,13 @@ const {
 } = require('discord.js');
 
 module.exports = {
-    name: "whitelist",
-    description: "Enviar ou atualizar o painel de whitelist.",
+    name: "allowlist",
+    description: "Enviar ou atualizar o painel de allowlist.",
     type: Discord.ApplicationCommandType.ChatInput,
     options: [
         {
             name: "canal",
-            description: "Escolha o canal para enviar a whitelist.",
+            description: "Escolha o canal para enviar a allowlist.",
             type: Discord.ApplicationCommandOptionType.Channel,
             required: true,
         },
@@ -46,11 +46,11 @@ module.exports = {
                 )
             )
             .addTextDisplayComponents(
-                new TextDisplayBuilder().setContent("# <:prancheta:1448437219131002973> Sistema de Whitelist")
+                new TextDisplayBuilder().setContent(`# <:prancheta:1448437219131002973> Sistema de Allowlist - ${interaction.guild.name}`)
             )
             .addTextDisplayComponents(
                 new TextDisplayBuilder().setContent(
-                    "Para dar continuidade à inscrição em nosso servidor, responda as perguntas da whitelist e aguarde a análise da nossa equipe."
+                    "Para dar continuidade à inscrição em nosso servidor, responda as perguntas da allowlist e aguarde a análise da nossa equipe."
                 )
             )
             .addTextDisplayComponents(
@@ -61,6 +61,7 @@ module.exports = {
                     "### <:info:1448437166928826552> Atenção!\n" +
                     "- Lembre-se de dar uma lida completa em nossas **[REGRAS](https://discord.com/channels/1445112396497817613/1445112397835534498)** antes de começar a responder nossas perguntas;\n" +
                     "- Clique em **Começar a Responder** para ser configurado um canal para você poder responder nossas perguntas;\n" +
+                    "- Caso possua um **CODIGUIN**, clique em **Usar Codiguin** para validar seu código e ser aprovado automaticamente;\n" +
                     "- Abra sua **DM** nesse servidor, o resultado irá ser enviado em sua **DM**, e caso sua **DM** esteja fechada a notificação não será enviada, apenas será entregue o devido cargo do resultado da sua análise."
                 )
             )
@@ -71,9 +72,9 @@ module.exports = {
             )
             .addTextDisplayComponents(
                 new TextDisplayBuilder().setContent(
-                    "Aqui vão algumas dicas antes de iniciar sua **WHITELIST**:\n" +
+                    "Aqui vão algumas dicas antes de iniciar sua **ALLOWLIST**:\n" +
                     "> Você tem **2 minutos por pergunta (somados)**, caso contrário o canal será deletado automaticamente.\n\n" +
-                    "> Atualmente não há limite de envio de whitelist."
+                    "> Atualmente não há limite de envio de allowlist."
                 )
             )
             .addSeparatorComponents(
@@ -88,6 +89,13 @@ module.exports = {
                         .setLabel('Começar a Responder')
                         .setEmoji('<:enviar:1448437136411066523>')
                         .setCustomId('start_whitelist'),
+
+                    new ButtonBuilder()
+                        .setCustomId("insert_codiguin")
+                        .setLabel("Usar Codiguin")
+                        .setStyle(ButtonStyle.Success)
+                        .setEmoji("<:trofel:1448437253272764558>"),
+
                     new ButtonBuilder()
                         .setStyle(ButtonStyle.Link)
                         .setLabel('Ler as Regras')
@@ -110,7 +118,7 @@ module.exports = {
             });
 
             await interaction.reply({
-                content: "Painel de whitelist **atualizado com sucesso**!",
+                content: "Painel de allowlist **atualizado com sucesso**!",
                 ephemeral: true
             });
 
@@ -122,7 +130,7 @@ module.exports = {
             });
 
             await interaction.reply({
-                content: "Painel de whitelist **enviado com sucesso**!",
+                content: "Painel de allowlist **enviado com sucesso**!",
                 ephemeral: true
             });
         }
