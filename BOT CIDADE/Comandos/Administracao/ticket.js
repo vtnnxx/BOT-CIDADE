@@ -60,7 +60,7 @@ module.exports = {
         // CONTAINER
         // --------------------------------------------------
         const container = new ContainerBuilder()
-            .setAccentColor(0x393a41)
+             
             .addTextDisplayComponents(
                 new TextDisplayBuilder()
                     .setContent(`# <:prancheta:1448437219131002973> Sistema de Tickets - ${interaction.guild.name} #`)
