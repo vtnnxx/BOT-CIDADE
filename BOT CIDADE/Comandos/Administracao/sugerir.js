@@ -51,7 +51,7 @@ module.exports = {
         // CONTAINER
         // --------------------------------------------------
         const container = new ContainerBuilder()
-            .setAccentColor(0x393a41)
+             
             .addTextDisplayComponents(
                 new TextDisplayBuilder()
                     .setContent(`# <:ideia:1448437162726133781> Sistema de Sugestões - ${interaction.guild.name} #`)
