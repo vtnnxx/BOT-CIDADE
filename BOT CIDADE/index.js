@@ -68,9 +68,18 @@ for (const file of eventFiles) {
   client.on(event.name, (...args) => event.execute(...args, client));
 };
 
+const path = require("path");
+
+const eventsPath = path.join(__dirname, "Events");
+
+for (const file of eventFiles) {
+    const event = require(`./Events/${file}`);
+    client.on(event.name, (...args) => event.execute(...args));
+}
+
 const mongoose = require("mongoose");
 
-mongoose.connect("mongodb+srv://formigao:3ntAx187r2nHgjPv@cluster0.xkc8pso.mongodb.net/?retryWrites=true&w=majority&appName=Cluster0")
+mongoose.connect("")
   .then(() => console.log("MongoDB conectado ✅"))
   .catch(err => console.error(err));
 
